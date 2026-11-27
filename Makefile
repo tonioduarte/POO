@@ -1,5 +1,10 @@
 BUILD_DIR = build
-EXE = $(BUILD_DIR)/estudio_app
+
+ifeq ($(OS),Windows_NT)
+    EXE = $(BUILD_DIR)/estudio_app.exe
+else
+    EXE = $(BUILD_DIR)/estudio_app
+endif
 
 .PHONY: all roda verifica limpa
 
@@ -11,7 +16,16 @@ roda: all
 	$(EXE)
 
 verifica: all
-	@$(EXE) | tail -n 1 | grep -q "^vivos=0$$" && echo "Portao aprovado: vivos=0" || (echo "Falha no portao: ultima linha nao eh vivos=0" && exit 1)
+	@echo "Executando verificacao do portao..."
+	@output=$$($(EXE)); \
+	echo "$$output"; \
+	last_line=$$(echo "$$output" | tail -n 1 | tr -d '\r'); \
+	if [ "$$last_line" = "vivos=0" ]; then \
+		echo "Portao aprovado: vivos=0"; \
+	else \
+		echo "Falha no portao: ultima linha nao eh vivos=0"; \
+		exit 1; \
+	fi
 
 limpa:
 	cmake -E remove_directory $(BUILD_DIR)

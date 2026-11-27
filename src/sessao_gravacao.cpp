@@ -16,7 +16,8 @@ const std::string& SessaoGravacao::obterTake(std::size_t indice) const {
     if (indice >= this->size()) {
         throw std::out_of_range("Indice de take invalido na sessao de gravacao");
     }
-    return (*this)[indice];
+    // Acessa o elemento do contêiner base std::vector<std::string>
+    return std::vector<std::string>::operator[](indice);
 }
 
 const std::string& SessaoGravacao::obterTitulo() const noexcept {

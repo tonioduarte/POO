@@ -11,6 +11,7 @@ add_library(estudio_lib
     src/trilha_voz.cpp
     src/trilha_sintetizador.cpp
     src/trilha_bateria.cpp
+    src/sessao_gravacao.cpp
 )
 
 target_include_directories(estudio_lib PUBLIC

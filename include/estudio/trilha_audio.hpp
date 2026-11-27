@@ -2,6 +2,7 @@
 #define ESTUDIO_TRILHA_AUDIO_HPP
 
 #include <string>
+#include <iosfwd>
 
 namespace estudio {
 
@@ -17,12 +18,15 @@ public:
     TrilhaAudio(TrilhaAudio&&) noexcept = default;
     TrilhaAudio& operator=(TrilhaAudio&&) noexcept = default;
 
-    // R5: Pelo menos duas funções puramente virtuais especializadas por cada tipo de mídia
+    // R5: Funções puramente virtuais especializadas por cada tipo de mídia
     virtual double calcularDuracaoSegundos() const = 0;
     virtual std::string obterDescricaoTecnica() const = 0;
 
     // R11: Método não-virtual que chama as funções puras (moldura / Template Method)
     std::string gerarFichaTecnica() const;
+
+    // R12: Operador membro que altera o objeto à esquerda (ajuste de ganho em dB)
+    TrilhaAudio& operator+=(double ganhoAdicionalDb) noexcept;
 
     // Consulta de atributos de domínio
     const std::string& obterIdentificador() const noexcept;
@@ -37,6 +41,9 @@ private:
     std::string identificador_;
     double ganhoDb_;
 };
+
+// R12: Operador livre de saída em stream
+std::ostream& operator<<(std::ostream& os, const TrilhaAudio& trilha);
 
 } // namespace estudio
 

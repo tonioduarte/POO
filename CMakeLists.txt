@@ -8,6 +8,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Biblioteca com as classes de domínio do estúdio musical
 add_library(estudio_lib
     src/trilha_audio.cpp
+    src/trilha_voz.cpp
+    src/trilha_sintetizador.cpp
+    src/trilha_bateria.cpp
 )
 
 target_include_directories(estudio_lib PUBLIC

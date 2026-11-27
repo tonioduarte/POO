@@ -3,18 +3,26 @@
 
 namespace estudio {
 
-TrilhaAudio::TrilhaAudio(std::string identificador)
-    : identificador_(std::move(identificador)) {}
+TrilhaAudio::TrilhaAudio(std::string identificador, double ganhoDb)
+    : identificador_(std::move(identificador)), ganhoDb_(ganhoDb) {}
 
 const std::string& TrilhaAudio::obterIdentificador() const noexcept {
     return identificador_;
 }
 
+double TrilhaAudio::obterGanhoDb() const noexcept {
+    return ganhoDb_;
+}
+
+void TrilhaAudio::definirGanhoDb(double novoGanho) noexcept {
+    ganhoDb_ = novoGanho;
+}
+
 std::string TrilhaAudio::gerarFichaTecnica() const {
-    // Moldura fixa da base que invoca os métodos puramente virtuais (R11)
-    std::string relatorio = "[Trilha: " + identificador_ + "] ";
-    relatorio += "Duração estimada: " + std::to_string(calcularDuracaoSegundos()) + "s | ";
-    relatorio += "Detalhes: " + obterDescricaoTecnica();
+    // R11: Moldura da base que invoca as operações puramente virtuais
+    std::string relatorio = "[Trilha: " + identificador_ + " | Ganho: " + std::to_string(ganhoDb_) + " dB]\n";
+    relatorio += "  -> Duracao Efetiva: " + std::to_string(calcularDuracaoSegundos()) + " s\n";
+    relatorio += "  -> Detalhes: " + obterDescricaoTecnica();
     return relatorio;
 }
 

@@ -2,13 +2,12 @@
 #define ESTUDIO_TRILHA_BATERIA_HPP
 
 #include "estudio/trilha_audio.hpp"
+#include "estudio/contador_instancias.hpp"
 #include <string>
 
 namespace estudio {
 
-// R7: Classe concreta final
-// Fornece o terceiro tipo polimórfico concreto para o acervo exigido em R10
-class TrilhaBateria final : public TrilhaAudio {
+class TrilhaBateria final : public TrilhaAudio, public ContadorInstancias<TrilhaBateria> {
 public:
     TrilhaBateria(std::string identificador, double ganhoDb, int quantidadePecas, double duracaoSegundos);
     ~TrilhaBateria() override = default;
@@ -23,6 +22,6 @@ private:
     double duracaoSegundos_;
 };
 
-} // namespace estudio
+}
 
-#endif // ESTUDIO_TRILHA_BATERIA_HPP
+#endif

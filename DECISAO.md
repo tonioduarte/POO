@@ -18,7 +18,89 @@ O acervo do estúdio (`std::vector<std::unique_ptr<TrilhaAudio>>`) detém a poss
 
 ---
 
+# Unidade III
+
+## 5. Por que a sua classe virou um template?
+Sem transformar `SessaoGravacao` no template `RegistroSessao<T>`, precisaríamos copiar a mesma classe de histórico protegido por herança privada para cada tipo de dado produzido durante uma sessão no estúdio: primeiro a classe original para listar nomes de takes (`std::string`), depois uma segunda cópia idêntica para registrar medições de pico de sinal em dBFS (`double`), e uma terceira cópia para eventos inteiros de andamento ou marcadores de compasso (`int`), alterando apenas o tipo armazenado e a formatação do resumo.
+
+## 6. Qual a razão de domínio de cada restrição?
+- **`!std::is_pointer_v<T>`**: Proíbe instanciar o histórico com ponteiros crus (como `TrilhaAudio*` ou `std::string*`), porque a sessão precisa deter seus registros por valor; se guardasse ponteiros, o histórico manteria referências pendentes assim que uma trilha ou buffer temporário fosse destruído fora da sessão.
+- **`std::is_copy_constructible_v<T>`**: Exige que o tipo armazenado possa ser copiado (proibindo instanciar com `TrilhaVoz` ou `std::unique_ptr<TrilhaAudio>`), porque as trilhas físicas e os canais exclusivos da mesa são recursos únicos do estúdio que não podem ser replicados para dentro de um histórico cronológico consultado por cópia.
+
+## 7. Por que cada operação de erro tem a forma que tem?
+- **`std::optional<T>` (`RegistroSessao<T>::obterUltimoRegistro`)**: Quem chama pergunta qual foi o último registro gravado na sessão (take ou medição) e pode continuar normalmente caso a sessão recém-criada ainda não tenha registros; a ausência (`std::nullopt`) é resposta legítima do domínio, não falha.
+- **`std::variant<ConfiguracaoCanal, MotivoRecusaCanal>` (`interpretarConfiguracaoCanal`)**: Quem chama precisa saber exatamente por que a configuração do canal foi recusada (`IdentificadorVazio`, `GanhoForaDaFaixa`, `TaxaAmostragemInvalida` ou `CanalMidiInvalido`) para escolher o próximo caminho na mesa — corrigir o ganho, ajustar a taxa de amostragem ou trocar o canal MIDI.
+- **Exceção (`ErroConteudoCanal` em `exigirConfiguracaoCanal` e `ErroAcessoSessao` em `RegistroSessao<T>::obter`)**: Quem chama exige um canal configurado ou um índice de take existente como pré-condição para prosseguir e não possui caminho alternativo local se ela falhar; o desenrolar da pilha entrega a exceção já com os dados estruturados da falha (`motivo()`, `valorInformado()` ou `indiceSolicitado()`, `totalDisponivel()`).
+
+## 8. Por que a base do CRTP não é virtual, e por que o construtor é protegido?
+`ContadorInstancias<T>` não é uma interface nem uma base polimórfica para ser usada por ponteiro de base (`ContadorInstancias*`), por isso não declara destrutor nem métodos virtuais — evitando pagar o custo de `vptr` em cada objeto de trilha e de despacho indireto em `vtable` apenas para contar instâncias. Seus construtores e destrutor são `protected` porque um contador avulso sem uma trilha concreta (`TrilhaVoz` ou `TrilhaBateria`) não representa nenhuma entidade do estúdio: apenas as subclasses concretas podem construí-lo e destruí-lo, impedindo instanciação isolada e `delete` pela base CRTP.
+
+---
+
+## O que o compilador disse
+
+### Quebra 1 — Instanciação de `RegistroSessao<T>` com tipo proibido (`RegistroSessao<TrilhaVoz>`)
+- **O que foi feito**: Adicionada temporariamente a linha `RegistroSessao<TrilhaVoz> sessaoProibida("Teste_Quebra_1");` em `src/main.cpp`.
+- **Qual `static_assert` disparou**: O segundo `static_assert` (`std::is_copy_constructible_v<T>`), pois `TrilhaVoz` herda de `TrilhaAudio` com cópia deletada.
+- **Mensagem real do compilador**:
+```text
+In file included from C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/include/estudio/contrato.hpp:12,
+                 from C:\Users\Anton\OneDrive\Documentos\programacao_UFPB\P3\ProgOrientadaObj\POO\src\main.cpp:8:
+C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/include/estudio/sessao_gravacao.hpp: In instantiation of 'class estudio::RegistroSessao<estudio::TrilhaVoz>':
+C:\Users\Anton\OneDrive\Documentos\programacao_UFPB\P3\ProgOrientadaObj\POO\src\main.cpp:62:49:   required from here
+   62 |         RegistroSessao<TrilhaVoz> sessaoProibida("Teste_Quebra_1");
+      |                                                 ^
+C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/include/estudio/sessao_gravacao.hpp:18:24: error: static assertion failed: RegistroSessao exige tipos copiaveis: o historico replica entradas por valor, proibindo trilhas fisicas unicas.
+   18 |     static_assert(std::is_copy_constructible_v<T>,
+      |                   ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~
+C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/include/estudio/sessao_gravacao.hpp:18:24: note: 'std::is_copy_constructible_v<estudio::TrilhaVoz>' evaluates to false
+```
+
+### Quebra 2 — Troca de `if constexpr` por `if` comum em `RegistroSessao<T>::gerarResumo()`
+- **O que foi feito**: Substituído temporariamente `if constexpr (std::is_arithmetic_v<T>)` por `if (std::is_arithmetic_v<T>)` em `include/estudio/sessao_gravacao.hpp`.
+- **Para qual `T` cada ramo deixou de valer**:
+  - O ramo aritmético (`static_cast<double>(entrada)`) deixou de valer para `T = std::string`, pois não há conversão de `std::string` para `double`.
+  - O ramo textual (`entrada.size()` e operador ternário `this->empty() ? "(vazio)" : this->back()`) deixou de valer para `T = double`, pois `double` não possui o método `.size()` nem é compatível com `const char*` no operador ternário.
+- **Mensagem real do compilador**:
+```text
+In file included from C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/include/estudio/contrato.hpp:12,
+                 from C:\Users\Anton\OneDrive\Documentos\programacao_UFPB\P3\ProgOrientadaObj\POO\src\main.cpp:8:
+C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/include/estudio/sessao_gravacao.hpp: In instantiation of 'std::string estudio::RegistroSessao<T>::gerarResumo() const [with T = std::__cxx11::basic_string<char>; std::string = std::__cxx11::basic_string<char>]':
+C:\Users\Anton\OneDrive\Documentos\programacao_UFPB\P3\ProgOrientadaObj\POO\src\main.cpp:66:66:   required from here
+   66 |         std::cout << " [T1 string] " << registroTakes.gerarResumo() << "\n";
+      |                                         ~~~~~~~~~~~~~~~~~~~~~~~~~^~
+C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/include/estudio/sessao_gravacao.hpp:56:38: error: invalid 'static_cast' from type 'const std::__cxx11::basic_string<char>' to type 'double'
+   56 |                 const double valor = static_cast<double>(entrada);
+      |                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/include/estudio/sessao_gravacao.hpp: In instantiation of 'std::string estudio::RegistroSessao<T>::gerarResumo() const [with T = double; std::string = std::__cxx11::basic_string<char>]':
+C:\Users\Anton\OneDrive\Documentos\programacao_UFPB\P3\ProgOrientadaObj\POO\src\main.cpp:73:67:   required from here
+   73 |         std::cout << " [T1 double] " << medicoesPicoDb.gerarResumo() << "\n";
+      |                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~^~
+C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/include/estudio/sessao_gravacao.hpp:69:44: error: request for member 'size' in 'entrada', which is of non-class type 'const double'
+   69 |                 totalCaracteres += entrada.size();
+      |                                    ~~~~~~~~^~~~
+C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/include/estudio/sessao_gravacao.hpp:71:54: error: operands to '?:' have different types 'const char*' and '__gnu_cxx::__alloc_traits<std::allocator<double>, double>::value_type' {aka 'double'}
+   71 |             const std::string ultimo = this->empty() ? "(vazio)" : this->back();
+      |                                        ~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~
+```
+
+### Quebra 3 — Novo valor no `enum class MotivoRecusaCanal` sem tratamento no `switch`
+- **O que foi feito**: Acrescentado temporariamente `FormatoArquivoInvalido` em `enum class MotivoRecusaCanal` sem adicionar um `case` correspondente no `switch (motivo)` de `descrever(...)`.
+- **Mensagem real do compilador** (aviso `-Wswitch` promovido a erro pelo portão `[-Werror=switch]`):
+```text
+C:\Users\Anton\OneDrive\Documentos\programacao_UFPB\P3\ProgOrientadaObj\POO\src\configuracao_canal.cpp: In function 'std::string_view estudio::descrever(MotivoRecusaCanal)':
+C:\Users\Anton\OneDrive\Documentos\programacao_UFPB\P3\ProgOrientadaObj\POO\src\configuracao_canal.cpp:8:12: error: enumeration value 'FormatoArquivoInvalido' not handled in switch [-Werror=switch]
+    8 |     switch (motivo) {
+      |            ^
+cc1plus.exe: all warnings being treated as errors
+```
+
+---
+
 ## Registro de Uso de Ferramentas de IA
-- **Assistente Utilizado**: Gemini.
-- **Para quê**: Planejamento da arquitetura, verificação do portão estrito de compilação C++17 com `-Werror` e estruturação das asserções estáticas de tipo via `<type_traits>` em `contrato.hpp`.
-- **O que a IA errou**: Na implementação inicial da classe de coleção `SessaoGravacao` (Etapa 4), a IA gerou uma chamada no método `obterTake(indice)` que utilizava a sintaxe `(*this)[indice]`. Como a própria classe declarava um `operator[]` membro que por sua vez delegava para `obterTake(indice)`, o código compilava perfeitamente no portão, mas causava uma recursão mútua infinita e estouro de pilha (*stack overflow*) em tempo de execução. O erro foi diagnosticado através de inspeção com GDB e corrigido alterando o acesso interno para invocar explicitamente o operador do contêiner base privado: `std::vector<std::string>::operator[](indice)`.
+- **Assistente Utilizado (Unidade II)**: Gemini.
+- **Para quê (Unidade II)**: Planejamento da arquitetura, verificação do portão estrito de compilação C++17 com `-Werror` e estruturação das asserções estáticas de tipo via `<type_traits>` em `contrato.hpp`.
+- **O que a IA errou (Unidade II)**: Na implementação inicial da classe de coleção `SessaoGravacao` (Etapa 4), a IA gerou uma chamada no método `obterTake(indice)` que utilizava a sintaxe `(*this)[indice]`. Como a própria classe declarava um `operator[]` membro que por sua vez delegava para `obterTake(indice)`, o código compilava perfeitamente no portão, mas causava uma recursão mútua infinita e estouro de pilha (*stack overflow*) em tempo de execução. O erro foi diagnosticado através de inspeção com GDB e corrigido alterando o acesso interno para invocar explicitamente o operador do contêiner base privado: `std::vector<std::string>::operator[](indice)`.
+- **Assistente Utilizado (Unidade III)**: Gemini (Antigravity).
+- **Para quê (Unidade III)**: Refatoração de `SessaoGravacao` para o template `RegistroSessao<T>` com `static_assert` e `if constexpr`, extração do contador CRTP `ContadorInstancias<T>`, criação da hierarquia de exceções e do par `interpretarConfiguracaoCanal`/`exigirConfiguracaoCanal`, além da execução e registro das três quebras deliberadas.
+- **O que a IA errou / ajustou (Unidade III)**: Na primeira tentativa de compilação com `make verifica` no ambiente Windows, o CMake selecionou o gerador padrão do Visual Studio (`cl.exe`), que rejeitou a flag `-Wextra` do `CMakeLists.txt`; foi necessário configurar explicitamente o gerador `MinGW Makefiles` para usar o GCC 15.2.0 compatível com o portão da disciplina.

@@ -5,20 +5,19 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Biblioteca com as classes de domínio do estúdio musical
 add_library(estudio_lib
     src/trilha_audio.cpp
     src/trilha_voz.cpp
     src/trilha_sintetizador.cpp
     src/trilha_bateria.cpp
-    src/sessao_gravacao.cpp
+    src/erros_estudio.cpp
+    src/configuracao_canal.cpp
 )
 
 target_include_directories(estudio_lib PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-# Portão de avisos estrito da Unidade I com -Werror na biblioteca
 target_compile_options(estudio_lib PRIVATE
     -Wall
     -Wextra
@@ -34,7 +33,6 @@ target_compile_options(estudio_lib PRIVATE
     -Werror
 )
 
-# Executável do programa que se liga à biblioteca
 add_executable(estudio_app
     src/main.cpp
 )

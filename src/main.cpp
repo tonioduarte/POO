@@ -1,66 +1,54 @@
 #include <iostream>
 #include <memory>
+#include <optional>
+#include <string>
+#include <variant>
 #include <vector>
 
-// R14: O cabeçalho de contrato estático é incluído aqui para validar os tipos na compilação
 #include "estudio/contrato.hpp"
 
-#include "estudio/trilha_audio.hpp"
-#include "estudio/trilha_voz.hpp"
-#include "estudio/trilha_sintetizador.hpp"
-#include "estudio/trilha_bateria.hpp"
+#include "estudio/configuracao_canal.hpp"
+#include "estudio/erros_estudio.hpp"
 #include "estudio/sessao_gravacao.hpp"
+#include "estudio/trilha_audio.hpp"
+#include "estudio/trilha_bateria.hpp"
+#include "estudio/trilha_sintetizador.hpp"
+#include "estudio/trilha_voz.hpp"
 
 using namespace estudio;
 
 int main() {
-    // =========================================================================
-    // === 1. o acervo polimorfico ===
-    // =========================================================================
     std::cout << "=== 1. o acervo polimorfico ===\n";
     {
-        // R10: std::vector<std::unique_ptr<Base>> com pelo menos 3 objetos de tipos diferentes
-        // Criados com std::make_unique, sem new ou delete
         std::vector<std::unique_ptr<TrilhaAudio>> acervo;
         acervo.push_back(std::make_unique<TrilhaVoz>("Voz_Principal", 0.0, "Elis Regina", 245.5));
         acervo.push_back(std::make_unique<TrilhaSintetizador>("Synth_Moog", -1.5, "Sawtooth", 64, 120, 1));
         acervo.push_back(std::make_unique<TrilhaBateria>("Bateria_Acustica", 1.0, 5, 245.5));
 
-        // Percorrido por ponteiro base chamando funções virtuais, sem if de tipo e sem dynamic_cast
         for (const std::unique_ptr<TrilhaAudio>& trilha : acervo) {
             std::cout << " " << trilha->obterIdentificador() << ":\n";
             std::cout << "   " << trilha->gerarFichaTecnica() << "\n";
         }
     }
 
-    // =========================================================================
-    // === 2. os operadores ===
-    // =========================================================================
     std::cout << "=== 2. os operadores ===\n";
     {
         TrilhaVoz trilhaOperadores("Voz_Guia", -3.0, "Milton Nascimento", 310.0);
 
-        // R12: operator<< (função livre) em uso
         std::cout << " [operator<< inicial]:\n " << trilhaOperadores << "\n";
 
-        // R12: operator+= (função membro) alterando o objeto da esquerda e retornando referência
         trilhaOperadores += 4.5;
         std::cout << " [apos operator+= (+4.5 dB)]:\n " << trilhaOperadores << "\n";
 
-        // Coleção SessaoGravacao (R9) com operador membro operator[]
         SessaoGravacao sessao("Producao_Clube_da_Esquina");
-        sessao.registrarTake("take_01_guia_violao.wav");
-        sessao.registrarTake("take_02_voz_definitiva.wav");
+        sessao.registrar("take_01_guia_violao.wav");
+        sessao.registrar("take_02_voz_definitiva.wav");
         std::cout << " Sessao \"" << sessao.obterTitulo() << "\" com " << sessao.size() << " takes gravados.\n";
         std::cout << " Take inicial via operator[]: " << sessao[0] << "\n";
     }
 
-    // =========================================================================
-    // === 3. os contadores ===
-    // =========================================================================
     std::cout << "=== 3. os contadores ===\n";
     {
-        // R13: Objetos no escopo controlado para testar contadores estáticos
         auto voz1 = std::make_unique<TrilhaVoz>("Backing_01", -2.0, "Coral", 180.0);
         auto voz2 = std::make_unique<TrilhaVoz>("Backing_02", -2.0, "Coral", 180.0);
 
@@ -69,8 +57,84 @@ int main() {
     }
     std::cout << " depois do escopo: TrilhaVoz vivos=" << TrilhaVoz::obterVivos() << "\n";
 
-    // Linha final mandatória exigida pelo portão (R4 / R13)
-    std::cout << "vivos=" << TrilhaVoz::obterVivos() << "\n";
+    std::cout << "=== 4. os templates ===\n";
+    {
+        RegistroSessao<std::string> registroTakes("Gravacao_Album_V2");
+        registroTakes.registrar("take_01_bateria.wav");
+        registroTakes.registrar("take_02_baixo.wav");
+        registroTakes.registrar("take_03_voz_final.wav");
+        std::cout << " [T1 string] " << registroTakes.gerarResumo() << "\n";
+        std::cout << " [T1 string] primeiro=" << registroTakes[0] << "\n";
+
+        RegistroSessao<double> medicoesPicoDb("Picos_Master_dBFS");
+        medicoesPicoDb.registrar(-6.4);
+        medicoesPicoDb.registrar(-3.2);
+        medicoesPicoDb.registrar(-1.1);
+        std::cout << " [T1 double] " << medicoesPicoDb.gerarResumo() << "\n";
+        std::cout << " [T1 double] ultimo=" << *medicoesPicoDb.obterUltimoRegistro() << " dBFS\n";
+
+        auto vozA = std::make_unique<TrilhaVoz>("Dobra_Voz_A", -1.0, "Tom Jobim", 195.0);
+        auto vozB = std::make_unique<TrilhaVoz>("Dobra_Voz_B", -1.0, "Tom Jobim", 195.0);
+        auto batA = std::make_unique<TrilhaBateria>("Bateria_Sala", 0.5, 8, 210.0);
+
+        std::cout << " [CRTP TrilhaVoz] vivos=" << TrilhaVoz::obterVivos()
+                  << " criados=" << TrilhaVoz::obterCriados() << "\n";
+        std::cout << " [CRTP TrilhaBateria] vivos=" << TrilhaBateria::obterVivos()
+                  << " criados=" << TrilhaBateria::obterCriados() << "\n";
+    }
+
+    std::cout << "=== 5. os erros ===\n";
+    {
+        const auto imprimirInterpretacao = [](std::string_view rotulo,
+                                              const std::variant<ConfiguracaoCanal, MotivoRecusaCanal>& res) {
+            if (const auto* cfg = std::get_if<ConfiguracaoCanal>(&res)) {
+                std::cout << " [E3 " << rotulo << "] aceita: " << cfg->identificador
+                          << " (" << cfg->ganhoDb << " dB, " << cfg->taxaAmostragemHz
+                          << " Hz, MIDI " << cfg->canalMidi << ")\n";
+            } else {
+                const MotivoRecusaCanal motivo = std::get<MotivoRecusaCanal>(res);
+                std::cout << " [E3 " << rotulo << "] recusada: " << descrever(motivo) << "\n";
+            }
+        };
+
+        imprimirInterpretacao("entrada boa", interpretarConfiguracaoCanal("Voz_Principal", -3.0, 48000, 1));
+        imprimirInterpretacao("recusa 1", interpretarConfiguracaoCanal("", -3.0, 48000, 1));
+        imprimirInterpretacao("recusa 2", interpretarConfiguracaoCanal("Guitarra_Solo", 18.5, 48000, 2));
+        imprimirInterpretacao("recusa 3", interpretarConfiguracaoCanal("Teclado_Pad", -2.0, 22050, 3));
+        imprimirInterpretacao("recusa 4", interpretarConfiguracaoCanal("Baixo_Synth", -1.0, 96000, 25));
+
+        SessaoGravacao sessaoVazia("Sessao_Ainda_Sem_Takes");
+        const std::optional<std::string> ultimoTake = sessaoVazia.obterUltimoRegistro();
+        std::cout << " [E2 optional] ultimo take em sessao vazia: "
+                  << (ultimoTake.has_value() ? *ultimoTake : "nullopt") << "\n";
+
+        try {
+            (void)sessaoVazia.obter(0);
+        } catch (const ErroAcessoSessao& e) {
+            std::cout << " [E1 acesso] " << e.what()
+                      << " | indice=" << e.indiceSolicitado()
+                      << " total=" << e.totalDisponivel() << "\n";
+        }
+
+        const std::string_view canalTeste = "Synth_Lead";
+        const double ganhoTeste = -4.0;
+        const int taxaTeste = 22050;
+        const int midiTeste = 4;
+
+        const auto respostaPar = interpretarConfiguracaoCanal(canalTeste, ganhoTeste, taxaTeste, midiTeste);
+        std::cout << " [E4 interpretar] "
+                  << descrever(std::get<MotivoRecusaCanal>(respostaPar)) << "\n";
+
+        try {
+            (void)exigirConfiguracaoCanal(canalTeste, ganhoTeste, taxaTeste, midiTeste);
+        } catch (const ErroConteudoCanal& e) {
+            std::cout << " [E4 exigir] lancou ErroConteudoCanal: " << e.what()
+                      << " | valor=" << e.valorInformado() << "\n";
+        }
+    }
+
+    const int totalVivos = TrilhaVoz::obterVivos() + TrilhaBateria::obterVivos();
+    std::cout << "vivos=" << totalVivos << "\n";
 
     return 0;
 }

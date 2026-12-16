@@ -50,6 +50,8 @@ if(ESTUDIO_COM_GUI)
 
     add_executable(estudio_gui
         src/gui/main_gui.cpp
+        src/gui/janela_estudio.cpp
+        src/gui/janela_estudio.hpp
     )
 
     target_compile_options(estudio_gui PRIVATE ${ESTUDIO_AVISOS_PORTAO})

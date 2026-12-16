@@ -9,6 +9,7 @@
 #include "estudio/configuracao_canal.hpp"
 #include "estudio/contador_instancias.hpp"
 #include "estudio/erros_estudio.hpp"
+#include "estudio/exibidor_estudio.hpp"
 #include "estudio/sessao_gravacao.hpp"
 #include "estudio/sincronizavel_midi.hpp"
 #include "estudio/trilha_audio.hpp"
@@ -86,5 +87,10 @@ static_assert(std::is_nothrow_copy_constructible_v<estudio::ErroConteudoCanal>,
               "E1 violado: ErroConteudoCanal nao deve possuir membros que lancem na copia.");
 static_assert(std::is_nothrow_copy_constructible_v<estudio::ErroAcessoSessao>,
               "E1 violado: ErroAcessoSessao nao deve possuir membros que lancem na copia.");
+
+static_assert(std::is_abstract_v<estudio::ExibidorEstudio>,
+              "C4 violado: ExibidorEstudio deve ser interface abstrata.");
+static_assert(sizeof(estudio::ExibidorEstudio) == sizeof(void*),
+              "C4 violado: ExibidorEstudio nao deve possuir dados membros.");
 
 #endif

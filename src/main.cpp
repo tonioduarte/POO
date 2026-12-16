@@ -2,6 +2,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -9,6 +10,7 @@
 
 #include "estudio/configuracao_canal.hpp"
 #include "estudio/erros_estudio.hpp"
+#include "estudio/exibidor_estudio.hpp"
 #include "estudio/sessao_gravacao.hpp"
 #include "estudio/trilha_audio.hpp"
 #include "estudio/trilha_bateria.hpp"
@@ -17,7 +19,24 @@
 
 using namespace estudio;
 
+class ExibidorTerminal final : public ExibidorEstudio {
+public:
+    void apresentarStatus(std::string_view mensagem) override {
+        std::cout << " [" << descreverDestino() << "] " << mensagem << "\n";
+    }
+
+    void apresentarResumoSessao(std::string_view resumo) override {
+        std::cout << " [" << descreverDestino() << "] " << resumo << "\n";
+    }
+
+    std::string descreverDestino() const override {
+        return "Terminal";
+    }
+};
+
 int main() {
+    ExibidorTerminal exibidor;
+
     std::cout << "=== 1. o acervo polimorfico ===\n";
     {
         std::vector<std::unique_ptr<TrilhaAudio>> acervo;
@@ -63,7 +82,7 @@ int main() {
         registroTakes.registrar("take_01_bateria.wav");
         registroTakes.registrar("take_02_baixo.wav");
         registroTakes.registrar("take_03_voz_final.wav");
-        std::cout << " [T1 string] " << registroTakes.gerarResumo() << "\n";
+        exibidor.apresentarResumoSessao(registroTakes.gerarResumo());
         std::cout << " [T1 string] primeiro=" << registroTakes[0] << "\n";
 
         RegistroSessao<double> medicoesPicoDb("Picos_Master_dBFS");
@@ -85,23 +104,16 @@ int main() {
 
     std::cout << "=== 5. os erros ===\n";
     {
-        const auto imprimirInterpretacao = [](std::string_view rotulo,
-                                              const std::variant<ConfiguracaoCanal, MotivoRecusaCanal>& res) {
-            if (const auto* cfg = std::get_if<ConfiguracaoCanal>(&res)) {
-                std::cout << " [E3 " << rotulo << "] aceita: " << cfg->identificador
-                          << " (" << cfg->ganhoDb << " dB, " << cfg->taxaAmostragemHz
-                          << " Hz, MIDI " << cfg->canalMidi << ")\n";
-            } else {
-                const MotivoRecusaCanal motivo = std::get<MotivoRecusaCanal>(res);
-                std::cout << " [E3 " << rotulo << "] recusada: " << descrever(motivo) << "\n";
-            }
-        };
-
-        imprimirInterpretacao("entrada boa", interpretarConfiguracaoCanal("Voz_Principal", -3.0, 48000, 1));
-        imprimirInterpretacao("recusa 1", interpretarConfiguracaoCanal("", -3.0, 48000, 1));
-        imprimirInterpretacao("recusa 2", interpretarConfiguracaoCanal("Guitarra_Solo", 18.5, 48000, 2));
-        imprimirInterpretacao("recusa 3", interpretarConfiguracaoCanal("Teclado_Pad", -2.0, 22050, 3));
-        imprimirInterpretacao("recusa 4", interpretarConfiguracaoCanal("Baixo_Synth", -1.0, 96000, 25));
+        exibidor.apresentarStatus(
+            "entrada boa -> " + formatarResultadoInterpretacao(interpretarConfiguracaoCanal("Voz_Principal", -3.0, 48000, 1)));
+        exibidor.apresentarStatus(
+            "recusa 1 -> " + formatarResultadoInterpretacao(interpretarConfiguracaoCanal("", -3.0, 48000, 1)));
+        exibidor.apresentarStatus(
+            "recusa 2 -> " + formatarResultadoInterpretacao(interpretarConfiguracaoCanal("Guitarra_Solo", 18.5, 48000, 2)));
+        exibidor.apresentarStatus(
+            "recusa 3 -> " + formatarResultadoInterpretacao(interpretarConfiguracaoCanal("Teclado_Pad", -2.0, 22050, 3)));
+        exibidor.apresentarStatus(
+            "recusa 4 -> " + formatarResultadoInterpretacao(interpretarConfiguracaoCanal("Baixo_Synth", -1.0, 96000, 25)));
 
         SessaoGravacao sessaoVazia("Sessao_Ainda_Sem_Takes");
         const std::optional<std::string> ultimoTake = sessaoVazia.obterUltimoRegistro();

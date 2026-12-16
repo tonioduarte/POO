@@ -1,5 +1,6 @@
 #include "estudio/configuracao_canal.hpp"
 #include "estudio/erros_estudio.hpp"
+#include <sstream>
 #include <utility>
 
 namespace estudio {
@@ -58,6 +59,24 @@ ConfiguracaoCanal exigirConfiguracaoCanal(
         valorErro = static_cast<double>(canalMidi);
     }
     throw ErroConteudoCanal(motivo, valorErro);
+}
+
+std::string formatarConfiguracaoCanal(const ConfiguracaoCanal& configuracao) {
+    std::ostringstream oss;
+    oss << configuracao.identificador
+        << " (" << configuracao.ganhoDb << " dB, "
+        << configuracao.taxaAmostragemHz << " Hz, MIDI "
+        << configuracao.canalMidi << ")";
+    return oss.str();
+}
+
+std::string formatarResultadoInterpretacao(
+    const std::variant<ConfiguracaoCanal, MotivoRecusaCanal>& resultado) {
+    if (const auto* cfg = std::get_if<ConfiguracaoCanal>(&resultado)) {
+        return "aceita: " + formatarConfiguracaoCanal(*cfg);
+    }
+    const MotivoRecusaCanal motivo = std::get<MotivoRecusaCanal>(resultado);
+    return "recusada: " + std::string(descrever(motivo));
 }
 
 }

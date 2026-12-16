@@ -35,6 +35,11 @@ ConfiguracaoCanal exigirConfiguracaoCanal(
     int taxaAmostragemHz,
     int canalMidi);
 
+std::string formatarConfiguracaoCanal(const ConfiguracaoCanal& configuracao);
+
+std::string formatarResultadoInterpretacao(
+    const std::variant<ConfiguracaoCanal, MotivoRecusaCanal>& resultado);
+
 }
 
 #endif

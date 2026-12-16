@@ -97,6 +97,47 @@ cc1plus.exe: all warnings being treated as errors
 
 ---
 
+## O que o compilador disse — Segundo front-end (Qt 6)
+
+### Quebra 1 — Desligar o `AUTOMOC` no `CMakeLists.txt`
+- **O que foi feito**: Removido temporariamente `set(CMAKE_AUTOMOC ON)` de dentro do bloco `if(ESTUDIO_COM_GUI)` no `CMakeLists.txt`, seguido de `make limpa` e `make`.
+- **De que etapa vem a falha**: A compilação (`main_gui.cpp.obj` e `janela_estudio.cpp.obj`) passa sem erros; a falha ocorre na **ligação** (`ld.exe` ao gerar `estudio_gui.exe`), porque o `moc` não foi executado para gerar o arquivo com a implementação da tabela virtual prometida por `Q_OBJECT`.
+- **Mensagem real do terminal**:
+```text
+[12/12] Linking CXX executable estudio_gui.exe
+FAILED: [code=1] estudio_gui.exe
+C:/msys64/ucrt64/bin/../lib/gcc/x86_64-w64-mingw32/16.2.0/../../../../x86_64-w64-mingw32/bin/ld.exe: CMakeFiles/estudio_gui.dir/src/gui/main_gui.cpp.obj:main_gui.cpp:(.rdata$.refptr._ZTV13JanelaEstudio[.refptr._ZTV13JanelaEstudio]+0x0): undefined reference to `vtable for JanelaEstudio'
+collect2.exe: error: ld returned 1 exit status
+ninja: build stopped: subcommand failed.
+```
+
+### Quebra 2 — Inverter a ordem das bases em `JanelaEstudio` (`ExibidorEstudio` antes de `QWidget`)
+- **O que foi feito**: Alterada temporariamente a declaração em `src/gui/janela_estudio.hpp` para `class JanelaEstudio final : public estudio::ExibidorEstudio, public QWidget`.
+- **Primeira mensagem (com o nome da interface `estudio::ExibidorEstudio`)**:
+```text
+C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/build/estudio_gui_autogen/MXUWEOXILK/moc_janela_estudio.cpp:67:60: error: 'staticMetaObject' is not a member of 'estudio::ExibidorEstudio'
+   67 |     QMetaObject::SuperData::link<estudio::ExibidorEstudio::staticMetaObject>(),
+      |                                                            ^~~~~~~~~~~~~~~~
+```
+
+### Quebra 3 — Classe herdando de duas subclasses de `QObject` (`QWidget` e `QLabel`)
+- **O que foi feito**: Criada temporariamente em `src/gui/janela_estudio.hpp` a classe `class JanelaDupla final : public QWidget, public QLabel { Q_OBJECT };`.
+- **Mensagem do `moc` (`AutoMoc`)**:
+```text
+AutoMoc: C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/src/gui/janela_estudio.hpp:19:1: warning: Class JanelaDupla inherits from two QObject subclasses QWidget and QLabel. This is not supported!
+```
+- **Mensagem do compilador (`c++.exe`)**:
+```text
+C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/src/gui/janela_estudio.hpp:17:7: error: direct base 'QWidget' inaccessible in 'JanelaDupla' due to ambiguity [-Werror=inaccessible-base]
+   17 | class JanelaDupla final : public QWidget, public QLabel {
+      |       ^~~~~~~~~~~
+C:/Users/Anton/OneDrive/Documentos/programacao_UFPB/P3/ProgOrientadaObj/POO/build/estudio_gui_autogen/MXUWEOXILK/moc_janela_estudio.cpp:66:45: error: 'QObject' is an ambiguous base of 'JanelaDupla'
+   66 |     auto *_t = static_cast<JanelaDupla *>(_o);
+      |                                             ^
+```
+
+---
+
 ## Registro de Uso de Ferramentas de IA
 - **Assistente Utilizado (Unidade II)**: Gemini.
 - **Para quê (Unidade II)**: Planejamento da arquitetura, verificação do portão estrito de compilação C++17 com `-Werror` e estruturação das asserções estáticas de tipo via `<type_traits>` em `contrato.hpp`.
